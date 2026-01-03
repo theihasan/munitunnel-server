@@ -2,8 +2,10 @@
 
 namespace App\WS;
 
+use App\Commands\ServeCommand;
 use Ratchet\ConnectionInterface;
 use Ratchet\MessageComponentInterface;
+use React\EventLoop\Loop;
 
 class ProxyWs implements MessageComponentInterface
 {
@@ -48,6 +50,30 @@ class ProxyWs implements MessageComponentInterface
         }
 
         self::$proxies[$requestId] = $from;
+
+        Loop::futureTick(function () use ($requestId) {
+            self::sendRequest($requestId);
+        });
+
         echo "Registered proxy for requestId: {$requestId}\n";
+    }
+
+    public static function sendRequest(string $requestId)
+    {
+        if (!isset(self::$proxies[$requestId])) {
+            return;
+        }
+
+        $request = ServeCommand::$pendingRequests[$requestId] ?? null;
+
+        if (! $request) {
+            return;
+        }
+
+        $proxy = self::$proxies[$requestId];
+        $proxy->send(json_encode([
+            'event' => 'httpRequest',
+            'data' => $request,
+        ]));
     }
 }

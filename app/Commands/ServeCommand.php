@@ -14,6 +14,7 @@ use Ramsey\Uuid\Uuid;
 
 class ServeCommand extends Command
 {
+    public static array $pendingRequests = [];
     protected $signature = 'serve {--host=127.0.0.1} {--port=8080} {--ws-port=8081}';
     protected $description = 'Start the local ReactPHP HTTP server';
 
@@ -30,12 +31,18 @@ class ServeCommand extends Command
             $path = $request->getUri()->getPath();
             $host = $request->getHeaderLine('Host');
             $subdomain = explode('.', $host)[0];
+            $requestId = uniqid('req_', true);
+
+            self::$pendingRequests[$requestId] = [
+                'subdomain' => $subdomain,
+                'path' => $path,
+            ];
 
             if ($subdomain) {
                 ControlWs::notify($subdomain, [
                     'event' => 'createProxy',
                     'data' => [
-                        'requestId' => uniqid('req_', true),
+                        'requestId' => $requestId,
                     ]
                 ]);
             }
