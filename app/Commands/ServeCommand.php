@@ -9,12 +9,14 @@ use Ratchet\Server\IoServer;
 use React\EventLoop\Loop;
 use React\Http\HttpServer;
 use React\Http\Message\Response;
+use React\Promise\Deferred;
 use React\Socket\SocketServer;
 use Ramsey\Uuid\Uuid;
 
 class ServeCommand extends Command
 {
     public static array $pendingRequests = [];
+    public static array $pendingResponses = [];
     protected $signature = 'serve {--host=127.0.0.1} {--port=8080} {--ws-port=8081}';
     protected $description = 'Start the local ReactPHP HTTP server';
 
@@ -33,6 +35,9 @@ class ServeCommand extends Command
             $subdomain = explode('.', $host)[0];
             $requestId = uniqid('req_', true);
 
+            $deferred = new Deferred();
+            self::$pendingResponses[$requestId] = $deferred;
+
             self::$pendingRequests[$requestId] = [
                 'subdomain' => $subdomain,
                 'path' => $path,
@@ -47,11 +52,7 @@ class ServeCommand extends Command
                 ]);
             }
 
-            return new Response(
-                202,
-                ['Content-Type' => 'text/plain'],
-                'Request received, proxy will be created'
-            );
+            return $deferred->promise();
         });
 
         $httpSocket = new SocketServer("{$host}:{$port}");

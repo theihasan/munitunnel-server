@@ -6,6 +6,7 @@ use App\Commands\ServeCommand;
 use Ratchet\ConnectionInterface;
 use Ratchet\MessageComponentInterface;
 use React\EventLoop\Loop;
+use React\Http\Message\Response;
 
 class ProxyWs implements MessageComponentInterface
 {
@@ -30,24 +31,39 @@ class ProxyWs implements MessageComponentInterface
         $conn->close();
     }
 
-    function onMessage(ConnectionInterface $from, $msg)
+    public function onMessage(ConnectionInterface $from, $msg)
     {
         $data = json_decode((string)$msg, true);
-        if (!is_array($data)) {
-            return;
-        }
+        if (!is_array($data)) return;
 
         $event = $data['event'] ?? null;
 
-        if($event !== 'registerProxy'){
+        if ($event === 'httpResponse') {
+            $requestId = $data['data']['requestId'] ?? null;
+            $status    = $data['data']['status'] ?? 200;
+            $body      = $data['data']['body'] ?? '';
+
+            if (!is_string($requestId) || $requestId === '') return;
+
+            $deferred = ServeCommand::$pendingResponses[$requestId] ?? null;
+            if ($deferred) {
+                $deferred->resolve(new Response(
+                    (int)$status,
+                    ['Content-Type' => 'text/plain; charset=utf-8'],
+                    (string)$body
+                ));
+
+                unset(ServeCommand::$pendingResponses[$requestId], ServeCommand::$pendingRequests[$requestId], self::$proxies[$requestId]);
+            }
+
+            echo "Resolved HTTP response for {$requestId}\n";
             return;
         }
+
+        if ($event !== 'registerProxy') return;
 
         $requestId = $data['data']['requestId'] ?? null;
-
-        if (!is_string($requestId) || $requestId === '') {
-            return;
-        }
+        if (!is_string($requestId) || $requestId === '') return;
 
         self::$proxies[$requestId] = $from;
 
@@ -57,6 +73,7 @@ class ProxyWs implements MessageComponentInterface
 
         echo "Registered proxy for requestId: {$requestId}\n";
     }
+
 
     public static function sendRequest(string $requestId)
     {
@@ -73,7 +90,10 @@ class ProxyWs implements MessageComponentInterface
         $proxy = self::$proxies[$requestId];
         $proxy->send(json_encode([
             'event' => 'httpRequest',
-            'data' => $request,
+            'data' => [
+                'requestId' => $requestId,
+                'path' => $request['path'] ?? '/',
+            ],
         ]));
     }
 }
