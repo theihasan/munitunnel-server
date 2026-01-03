@@ -15,7 +15,6 @@ class ControlWs implements MessageComponentInterface
     public function onMessage(ConnectionInterface $from, $msg)
     {
        $data = json_decode((string) $msg, true);
-        logger($data);
        if (! is_array($data)) {
           $from->send(json_encode([
                 'error' => 'Invalid message format',
