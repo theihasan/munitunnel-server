@@ -7,58 +7,65 @@ use Ratchet\MessageComponentInterface;
 
 class ControlWs implements MessageComponentInterface
 {
-    public function onOpen(ConnectionInterface $conn)
+    private static array $clients = [];
+
+    public function onOpen(ConnectionInterface $conn): void
     {
-        echo "New connection!\n";
+        echo "New WS connection\n";
     }
 
-    public function onMessage(ConnectionInterface $from, $msg)
+    public function onMessage(ConnectionInterface $from, $msg): void
     {
-       $data = json_decode((string) $msg, true);
-       if (! is_array($data)) {
-          $from->send(json_encode([
-                'error' => 'Invalid message format',
-                'data' => [
-                    'message' => 'Expected JSON object'
-                ]
-          ]));
+        $data = json_decode((string) $msg, true);
+        if (!is_array($data)) {
             return;
-       }
-       $event = $data['event'] ?? null;
+        }
 
-       if (! is_string($event)) {
-            $from->send(json_encode([
-                    'error' => 'Invalid event',
-                    'data' => [
-                        'message' => 'Event must be a string'
-                    ]
-            ]));
-                return;
-       }
+        $event = $data['event'] ?? null;
 
-       match ($event) {
-            'register' => $from->send(json_encode([
-                'event' => 'registered',
-                'data' => [
-                    'publicUrl' => 'http://abc.localtest.me:8080!'
-                ]
-            ])),
-            default => $from->send(json_encode([
-                'error' => 'Unknown event',
-                'data' => [
-                    'message' => "Event '{$event}' is not recognized"
-                ]
-            ])),
-       };
+        if ($event !== 'register') {
+            return;
+        }
+
+        $subdomain = $data['data']['subdomain'] ?? null;
+        if (!is_string($subdomain) || $subdomain === '') {
+            return;
+        }
+
+        self::$clients[$subdomain] = $from;
+
+        echo "Registered subdomain: {$subdomain}\n";
+
+        $from->send(json_encode([
+            'event' => 'registered',
+            'data' => [
+                'publicUrl' => "http://{$subdomain}.localtest.me:8080"
+            ]
+        ]));
     }
 
-    function onClose(ConnectionInterface $conn): void
+    public function onClose(ConnectionInterface $conn): void
     {
-        echo "Connection closed!\n";
+        foreach (self::$clients as $subdomain => $client) {
+            if ($client === $conn) {
+                unset(self::$clients[$subdomain]);
+                echo "Connection closed for {$subdomain}\n";
+            }
+        }
     }
 
-    function onError(ConnectionInterface $conn, \Exception $e)
+    public function onError(ConnectionInterface $conn, \Exception $e): void
     {
         $conn->close();
+    }
+
+    public static function notify(string $subdomain, array $payload): void
+    {
+        if (!isset(self::$clients[$subdomain])) {
+            echo "No client registered for {$subdomain}\n";
+            return;
+        }
+
+        self::$clients[$subdomain]->send(json_encode($payload));
     }
 }

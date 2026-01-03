@@ -2,6 +2,7 @@
 
 namespace App\Commands;
 
+use App\WS\ControlWs;
 use Illuminate\Console\Command;
 use Psr\Http\Message\ServerRequestInterface;
 use Ratchet\Server\IoServer;
@@ -9,6 +10,7 @@ use React\EventLoop\Loop;
 use React\Http\HttpServer;
 use React\Http\Message\Response;
 use React\Socket\SocketServer;
+use Ramsey\Uuid\Uuid;
 
 class ServeCommand extends Command
 {
@@ -25,12 +27,23 @@ class ServeCommand extends Command
 
         $server = new HttpServer(function(ServerRequestInterface $request) {
             $path = $request->getUri()->getPath();
+            $host = $request->getHeaderLine('Host');
+            $subdomain = explode('.', $host)[0];
 
-            if ($path === '/health') {
-                return new Response(200, ['Content-Type' => 'application/json'], json_encode(['status' => 'ok']));
+            if ($subdomain) {
+                ControlWs::notify($subdomain, [
+                    'event' => 'createProxy',
+                    'data' => [
+                        'requestId' => uniqid('req_', true),
+                    ]
+                ]);
             }
 
-            return new Response(404, ['Content-Type' => 'text/plain'], 'Not Found');
+            return new Response(
+                202,
+                ['Content-Type' => 'text/plain'],
+                'Request received, proxy will be created'
+            );
         });
 
         $httpSocket = new SocketServer("{$host}:{$port}");
