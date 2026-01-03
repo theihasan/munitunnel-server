@@ -17,7 +17,10 @@
     ],
     "require": {
         "php": "^8.2",
-        "laravel-zero/framework": "^12.0.2"
+        "laravel-zero/framework": "^12.0.2",
+        "react/event-loop": "^0.4.3",
+        "react/http": "^0.4.0",
+        "react/socket": "^0.4.6"
     },
     "require-dev": {
         "laravel/pint": "^1.25.1",
