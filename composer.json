@@ -17,8 +17,10 @@
     ],
     "require": {
         "php": "^8.2",
+        "cboden/ratchet": "^0.4.4",
         "laravel-zero/framework": "^12.0.2",
         "psr/http-message": "^1.1",
+        "ratchet/pawl": "^0.4.3",
         "react/event-loop": "^1.5",
         "react/http": "^1.10",
         "react/socket": "^1.16"
