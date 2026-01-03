@@ -22,6 +22,7 @@ class ServeCommand extends Command
         $host  = (string) $this->option('host');
         $port  = (int) $this->option('port');
         $wsPort = (int) $this->option('ws-port');
+        $proxyPort = $wsPort + 1;
 
         $this->info("Starting server at http://{$host}:{$port}");
 
@@ -50,6 +51,7 @@ class ServeCommand extends Command
         $server->listen($httpSocket);
 
         $wsSocket = new SocketServer("{$host}:{$wsPort}");
+        $proxySocket = new SocketServer("{$host}:{$proxyPort}");
         new IoServer(
             new \Ratchet\Http\HttpServer(
                 new \Ratchet\WebSocket\WsServer(
@@ -57,6 +59,15 @@ class ServeCommand extends Command
                 )
             ),
             $wsSocket
+        );
+
+        new IoServer(
+            new \Ratchet\Http\HttpServer(
+                new \Ratchet\WebSocket\WsServer(
+                    new \App\WS\ProxyWs()
+                )
+            ),
+            $proxySocket
         );
 
         $this->info("WS  : ws://{$host}:{$wsPort}  (control channel)");
