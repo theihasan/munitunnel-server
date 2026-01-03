@@ -35,12 +35,12 @@ class ControlWs implements MessageComponentInterface
             ]));
                 return;
        }
-        echo $event;
+
        match ($event) {
-            'ping' => $from->send(json_encode([
-                'event' => 'pong',
+            'register' => $from->send(json_encode([
+                'event' => 'registered',
                 'data' => [
-                    'message' => 'Pong!'
+                    'publicUrl' => 'http://abc.localtest.me:8080!'
                 ]
             ])),
             default => $from->send(json_encode([
