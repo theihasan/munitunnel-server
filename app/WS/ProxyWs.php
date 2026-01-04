@@ -98,7 +98,11 @@ class ProxyWs implements MessageComponentInterface
             'event' => 'httpRequest',
             'data' => [
                 'requestId' => $requestId,
+                'method' => $request['method'] ?? 'GET',
                 'path' => $request['path'] ?? '/',
+                'query' => $request['query'] ?? '',
+                'headers' => $request['headers'] ?? [],
+                'body' => $request['body'] ?? '',
             ],
         ]));
     }

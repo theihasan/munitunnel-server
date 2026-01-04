@@ -41,6 +41,10 @@ class ServeCommand extends Command
 
         $server = new HttpServer(function(ServerRequestInterface $request) use ($timeoutSeconds) {
             $path = $request->getUri()->getPath();
+            $query = $request->getUri()->getQuery();
+            $method = $request->getMethod();
+            $headers = $request->getHeaders();
+            $body = (string) $request->getBody();
             $host = $request->getUri()->getHost();
             if ($host === '') {
                 $host = $request->getHeaderLine('Host');
@@ -70,7 +74,11 @@ class ServeCommand extends Command
 
             self::$pendingRequests[$requestId] = [
                 'subdomain' => $subdomain,
+                'method' => $method,
                 'path' => $path,
+                'query' => $query,
+                'headers' => $headers,
+                'body' => $body,
             ];
 
             self::$pendingTimeouts[$requestId] = Loop::addTimer($timeoutSeconds, function () use ($requestId) {
