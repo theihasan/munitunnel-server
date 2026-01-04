@@ -3,7 +3,6 @@
 return [
     'auth_mode' => env('MUNITUNNEL_AUTH_MODE', 'shared'),
     'auth_token' => env('MUNITUNNEL_AUTH_TOKEN', ''),
-    'subdomain_tokens' => env('MUNITUNNEL_SUBDOMAIN_TOKENS', ''),
     'subdomain_takeover' => env('MUNITUNNEL_SUBDOMAIN_TAKEOVER', 'token'),
     'public_url_template' => env('MUNITUNNEL_PUBLIC_URL_TEMPLATE', 'http://{subdomain}.localtest.me:8080'),
     'max_control_connections' => (int) env('MUNITUNNEL_MAX_CONTROL_CONNECTIONS', 0),
