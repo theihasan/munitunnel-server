@@ -59,10 +59,13 @@ class ControlWs implements MessageComponentInterface
 
         echo "Registered subdomain: {$subdomain}\n";
 
+        $publicTemplate = (string) config('munitunnel.public_url_template', 'http://{subdomain}.localtest.me:8080');
+        $publicUrl = str_replace('{subdomain}', $subdomain, $publicTemplate);
+
         $from->send(json_encode([
             'event' => 'registered',
             'data' => [
-                'publicUrl' => "http://{$subdomain}.localtest.me:8080"
+                'publicUrl' => $publicUrl
             ]
         ]));
     }

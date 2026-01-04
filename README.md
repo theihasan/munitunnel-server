@@ -67,8 +67,11 @@ Defaults:
 6. Point a wildcard DNS record to the host (for example `*.example.com`).
 7. Clients connect to the control socket and register a subdomain; HTTP traffic
    arrives at `http://<subdomain>.example.com:8080`.
-8. Update `app/WS/ControlWs.php` if you want the server to announce your real
-   public URL (it currently returns `*.localtest.me`).
+8. Set `MUNITUNNEL_PUBLIC_URL_TEMPLATE` if you want the server to announce your
+   real public URL (defaults to `http://{subdomain}.localtest.me:8080`).
+
+Production (Caddy + wildcard DNS):
+- See `docs/production-caddy.md` for a TLS-terminated setup on port 443.
 
 Local dev shortcut:
 - `localtest.me` resolves to `127.0.0.1` automatically, so you can use

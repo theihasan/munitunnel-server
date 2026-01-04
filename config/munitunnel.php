@@ -2,6 +2,7 @@
 
 return [
     'auth_token' => env('MUNITUNNEL_AUTH_TOKEN', ''),
+    'public_url_template' => env('MUNITUNNEL_PUBLIC_URL_TEMPLATE', 'http://{subdomain}.localtest.me:8080'),
     'request_timeout' => 15,
     'proxy_ping_interval' => 10,
     'proxy_stale_timeout' => 30,
