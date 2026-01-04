@@ -7,6 +7,7 @@ use App\Support\Subdomain;
 use App\Support\SubdomainAuth;
 use App\Support\SubdomainOwnership;
 use App\Support\IpAccess;
+use App\Support\RateLimiter;
 use Ratchet\ConnectionInterface;
 use Ratchet\MessageComponentInterface;
 use React\EventLoop\Loop;
@@ -99,6 +100,13 @@ class ProxyWs implements MessageComponentInterface
                 return;
             }
 
+            $bodyString = is_string($body) ? $body : '';
+            $maxResponseBytes = (int) config('munitunnel.max_response_bytes', 0);
+            if ($maxResponseBytes > 0 && strlen($bodyString) > $maxResponseBytes) {
+                $status = 502;
+                $bodyString = 'Response body too large.';
+            }
+
             $timer = ServeCommand::$pendingTimeouts[$requestId] ?? null;
             if ($timer) {
                 Loop::cancelTimer($timer);
@@ -110,7 +118,7 @@ class ProxyWs implements MessageComponentInterface
                 $deferred->resolve(new Response(
                     (int) $status,
                     ['Content-Type' => 'text/plain; charset=utf-8'],
-                    (string) $body
+                    $bodyString
                 ));
 
                 ServeCommand::releasePending($requestId);
@@ -123,6 +131,21 @@ class ProxyWs implements MessageComponentInterface
 
         if ($event !== 'registerProxy') {
             return;
+        }
+
+        $rateLimit = (int) config('munitunnel.ws_register_rate_limit', 0);
+        $rateWindow = (int) config('munitunnel.ws_register_rate_window', 0);
+        if ($rateLimit > 0 && $rateWindow > 0) {
+            $ip = IpAccess::extractFromConnection($from);
+            $key = $ip !== '' ? $ip : 'unknown';
+            if (!RateLimiter::allow("ws:register:{$key}", $rateLimit, $rateWindow)) {
+                $from->send(json_encode([
+                    'event' => 'error',
+                    'data' => ['message' => 'Too many registration attempts'],
+                ]));
+                $from->close();
+                return;
+            }
         }
 
         $subdomain = $data['data']['subdomain'] ?? null;

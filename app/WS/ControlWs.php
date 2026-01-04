@@ -6,6 +6,7 @@ use App\Support\Subdomain;
 use App\Support\SubdomainAuth;
 use App\Support\SubdomainOwnership;
 use App\Support\IpAccess;
+use App\Support\RateLimiter;
 use Ratchet\ConnectionInterface;
 use Ratchet\MessageComponentInterface;
 
@@ -58,6 +59,21 @@ class ControlWs implements MessageComponentInterface
 
         if ($event !== 'register') {
             return;
+        }
+
+        $rateLimit = (int) config('munitunnel.ws_register_rate_limit', 0);
+        $rateWindow = (int) config('munitunnel.ws_register_rate_window', 0);
+        if ($rateLimit > 0 && $rateWindow > 0) {
+            $ip = IpAccess::extractFromConnection($from);
+            $key = $ip !== '' ? $ip : 'unknown';
+            if (!RateLimiter::allow("ws:register:{$key}", $rateLimit, $rateWindow)) {
+                $from->send(json_encode([
+                    'event' => 'error',
+                    'data' => ['message' => 'Too many registration attempts'],
+                ]));
+                $from->close();
+                return;
+            }
         }
 
         $subdomain = $data['data']['subdomain'] ?? null;
