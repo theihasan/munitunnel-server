@@ -85,8 +85,8 @@ sudo systemctl enable caddy
 sudo mkdir -p /etc/munitunnel
 sudo tee /etc/munitunnel/munitunnel.env >/dev/null <<EOF
 MUNITUNNEL_PUBLIC_URL_TEMPLATE="https://{subdomain}.${DOMAIN}"
-MUNITUNNEL_AUTH_MODE=per-subdomain
-MUNITUNNEL_SUBDOMAIN_TOKENS='{"demo":"token-1"}'
+MUNITUNNEL_AUTH_MODE=shared
+MUNITUNNEL_AUTH_TOKEN="your-secret"
 MUNITUNNEL_TRUST_PROXY_HEADERS=true
 EOF
 
