@@ -6,6 +6,7 @@ use App\Commands\ServeCommand;
 use App\Support\Subdomain;
 use App\Support\SubdomainAuth;
 use App\Support\SubdomainOwnership;
+use App\Support\IpAccess;
 use Ratchet\ConnectionInterface;
 use Ratchet\MessageComponentInterface;
 use React\EventLoop\Loop;
@@ -16,15 +17,47 @@ class ProxyWs implements MessageComponentInterface
     private static array $proxies = [];
     private static array $proxyMeta = [];
     private static array $connIndex = [];
+    private static array $openConnIndex = [];
+    private static int $openConnections = 0;
 
     public function onOpen(ConnectionInterface $conn): void
     {
+        if (IpAccess::shouldEnforceWs()) {
+            $ip = IpAccess::extractFromConnection($conn);
+            if (!IpAccess::allows($ip)) {
+                $conn->send(json_encode([
+                    'event' => 'error',
+                    'data' => ['message' => 'IP not allowed'],
+                ]));
+                $conn->close();
+                return;
+            }
+        }
+
+        $limit = (int) config('munitunnel.max_proxy_connections', 0);
+        if ($limit > 0 && self::$openConnections >= $limit) {
+            $conn->send(json_encode([
+                'event' => 'error',
+                'data' => ['message' => 'Proxy connection limit reached'],
+            ]));
+            $conn->close();
+            return;
+        }
+
+        $connId = spl_object_id($conn);
+        self::$openConnections++;
+        self::$openConnIndex[$connId] = true;
+
         echo "New Proxy WS connection\n";
     }
 
     public function onClose(ConnectionInterface $conn): void
     {
         $connId = spl_object_id($conn);
+        if (isset(self::$openConnIndex[$connId])) {
+            unset(self::$openConnIndex[$connId]);
+            self::$openConnections = max(0, self::$openConnections - 1);
+        }
         $subdomain = self::$connIndex[$connId] ?? null;
         if ($subdomain === null) {
             return;
