@@ -25,7 +25,7 @@ export MUNITUNNEL_DIR="$(pwd)"
 chmod +x scripts/setup-ubuntu22-do.sh
 ./scripts/setup-ubuntu22-do.sh
 ```
-5. Update `/etc/munitunnel/munitunnel.env` with your subdomain tokens.
+5. Update `/etc/munitunnel/munitunnel.env` with your shared token.
 6. Start the server:
 ```bash
 sudo systemctl enable --now munitunnel
@@ -146,8 +146,8 @@ Install PHP 8.2+ and Composer, then:
 cd /path/to/munitunnel/server
 composer install
 export MUNITUNNEL_PUBLIC_URL_TEMPLATE="https://{subdomain}.example.com"
-export MUNITUNNEL_AUTH_MODE=per-subdomain
-export MUNITUNNEL_SUBDOMAIN_TOKENS='{"demo":"token-1"}'
+export MUNITUNNEL_AUTH_MODE=shared
+export MUNITUNNEL_AUTH_TOKEN="your-secret"
 export MUNITUNNEL_TRUST_PROXY_HEADERS=true
 php application serve --host=127.0.0.1 --port=8080 --ws-port=8081
 ```
@@ -156,8 +156,8 @@ php application serve --host=127.0.0.1 --port=8080 --ws-port=8081
 Create `/etc/munitunnel/munitunnel.env`:
 ```bash
 MUNITUNNEL_PUBLIC_URL_TEMPLATE="https://{subdomain}.example.com"
-MUNITUNNEL_AUTH_MODE=per-subdomain
-MUNITUNNEL_SUBDOMAIN_TOKENS='{"demo":"token-1"}'
+MUNITUNNEL_AUTH_MODE=shared
+MUNITUNNEL_AUTH_TOKEN="your-secret"
 MUNITUNNEL_TRUST_PROXY_HEADERS=true
 ```
 
@@ -229,6 +229,25 @@ curl -I https://demo.example.com
 ## Notes
 - Caddy handles WebSocket upgrades automatically.
 - If you enable `MUNITUNNEL_TRUST_PROXY_HEADERS=true`, Caddy should be the only public entrypoint.
+
+## Token generation and rotation
+Generate a strong shared token on the server:
+```bash
+openssl rand -hex 32
+```
+
+Set it in `/etc/munitunnel/munitunnel.env`:
+```bash
+MUNITUNNEL_AUTH_MODE=shared
+MUNITUNNEL_AUTH_TOKEN="your-generated-token"
+```
+
+Restart the service to rotate the token:
+```bash
+sudo systemctl restart munitunnel
+```
+
+Clients must update `--token` (or `MUNITUNNEL_AUTH_TOKEN`) after rotation.
 
 ## Troubleshooting
 - `502` or `Upstream error`: the local app is not reachable; confirm `--upstream` and that your local server is running.

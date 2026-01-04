@@ -102,9 +102,8 @@ php application serve [--host=127.0.0.1] [--port=8080] [--ws-port=8081] [--timeo
 
 ## Configuration
 Defaults live in `config/munitunnel.php`:
-- `auth_mode` (`shared`, `per-subdomain`, `hybrid`, `none`)
+- `auth_mode` (`shared`, `none`)
 - `auth_token` (shared token)
-- `subdomain_tokens` (JSON map for per-subdomain mode)
 - `subdomain_takeover` (`token`, `deny`, `any`)
 - `public_url_template` (string with `{subdomain}` placeholder)
 - `max_control_connections` (0 = unlimited)
@@ -131,9 +130,9 @@ Auth examples:
 export MUNITUNNEL_AUTH_MODE=shared
 export MUNITUNNEL_AUTH_TOKEN=your-secret
 
-# Per-subdomain tokens
-export MUNITUNNEL_AUTH_MODE=per-subdomain
-export MUNITUNNEL_SUBDOMAIN_TOKENS='{"demo":"token-1","acme":"token-2"}'
+# Shared token
+export MUNITUNNEL_AUTH_MODE=shared
+export MUNITUNNEL_AUTH_TOKEN=your-secret
 
 # IP allow/deny (WS only by default)
 export MUNITUNNEL_IP_ALLOWLIST="203.0.113.10,203.0.113.0/24"
