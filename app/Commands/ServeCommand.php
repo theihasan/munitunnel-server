@@ -3,6 +3,7 @@
 namespace App\Commands;
 
 use App\Support\IpAccess;
+use App\Support\RateLimiter;
 use App\Support\Subdomain;
 use App\WS\ControlWs;
 use App\WS\ProxyWs;
@@ -21,6 +22,7 @@ class ServeCommand extends Command
     public static array $pendingResponses = [];
     public static array $pendingTimeouts = [];
     public static array $pendingBySubdomain = [];
+    public static int $pendingBodyBytes = 0;
     protected $signature = 'serve {--host=127.0.0.1} {--port=8080} {--ws-port=8081} {--timeout=}';
     protected $description = 'Start the local ReactPHP HTTP server';
 
@@ -81,6 +83,31 @@ class ServeCommand extends Command
                 );
             }
 
+            $rateWindow = (int) config('munitunnel.http_rate_window', 0);
+            $rateLimitIp = (int) config('munitunnel.http_rate_limit_per_ip', 0);
+            if ($rateLimitIp > 0 && $rateWindow > 0) {
+                $ip = IpAccess::extractFromRequest($request);
+                $key = $ip !== '' ? $ip : 'unknown';
+                if (!RateLimiter::allow("http:ip:{$key}", $rateLimitIp, $rateWindow)) {
+                    return new Response(
+                        429,
+                        ['Content-Type' => 'text/plain; charset=utf-8'],
+                        'Too many requests.'
+                    );
+                }
+            }
+
+            $rateLimitSubdomain = (int) config('munitunnel.http_rate_limit_per_subdomain', 0);
+            if ($rateLimitSubdomain > 0 && $rateWindow > 0) {
+                if (!RateLimiter::allow("http:subdomain:{$subdomain}", $rateLimitSubdomain, $rateWindow)) {
+                    return new Response(
+                        429,
+                        ['Content-Type' => 'text/plain; charset=utf-8'],
+                        'Too many requests for subdomain.'
+                    );
+                }
+            }
+
             if (!ControlWs::hasClient($subdomain) && !ProxyWs::hasProxy($subdomain)) {
                 return new Response(
                     404,
@@ -116,8 +143,9 @@ class ServeCommand extends Command
                 );
             }
 
+            $bodyBytes = strlen($body);
             $maxBodyBytes = (int) config('munitunnel.max_body_bytes', 0);
-            if ($maxBodyBytes > 0 && strlen($body) > $maxBodyBytes) {
+            if ($maxBodyBytes > 0 && $bodyBytes > $maxBodyBytes) {
                 return new Response(
                     413,
                     ['Content-Type' => 'text/plain; charset=utf-8'],
@@ -144,6 +172,15 @@ class ServeCommand extends Command
                 }
             }
 
+            $maxPendingBody = (int) config('munitunnel.max_pending_body_bytes', 0);
+            if ($maxPendingBody > 0 && (self::$pendingBodyBytes + $bodyBytes) > $maxPendingBody) {
+                return new Response(
+                    503,
+                    ['Content-Type' => 'text/plain; charset=utf-8'],
+                    'Server busy.'
+                );
+            }
+
             $requestId = uniqid('req_', true);
 
             $deferred = new Deferred();
@@ -156,8 +193,10 @@ class ServeCommand extends Command
                 'query' => $query,
                 'headers' => $headers,
                 'body' => $body,
+                'body_bytes' => $bodyBytes,
             ];
             self::$pendingBySubdomain[$subdomain] = $pendingForSubdomain + 1;
+            self::$pendingBodyBytes += $bodyBytes;
 
             self::$pendingTimeouts[$requestId] = Loop::addTimer($timeoutSeconds, function () use ($requestId) {
                 $deferred = self::$pendingResponses[$requestId] ?? null;
@@ -215,17 +254,16 @@ class ServeCommand extends Command
         }
 
         $subdomain = (string) ($request['subdomain'] ?? '');
-        if ($subdomain === '') {
-            return;
+        if ($subdomain !== '' && isset(self::$pendingBySubdomain[$subdomain])) {
+            self::$pendingBySubdomain[$subdomain]--;
+            if (self::$pendingBySubdomain[$subdomain] <= 0) {
+                unset(self::$pendingBySubdomain[$subdomain]);
+            }
         }
 
-        if (!isset(self::$pendingBySubdomain[$subdomain])) {
-            return;
-        }
-
-        self::$pendingBySubdomain[$subdomain]--;
-        if (self::$pendingBySubdomain[$subdomain] <= 0) {
-            unset(self::$pendingBySubdomain[$subdomain]);
+        $bodyBytes = (int) ($request['body_bytes'] ?? 0);
+        if ($bodyBytes > 0) {
+            self::$pendingBodyBytes = max(0, self::$pendingBodyBytes - $bodyBytes);
         }
     }
 }
