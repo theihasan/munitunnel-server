@@ -1,7 +1,9 @@
 <?php
 
 return [
+    'auth_mode' => env('MUNITUNNEL_AUTH_MODE', 'shared'),
     'auth_token' => env('MUNITUNNEL_AUTH_TOKEN', ''),
+    'subdomain_tokens' => env('MUNITUNNEL_SUBDOMAIN_TOKENS', ''),
     'public_url_template' => env('MUNITUNNEL_PUBLIC_URL_TEMPLATE', 'http://{subdomain}.localtest.me:8080'),
     'request_timeout' => 15,
     'proxy_ping_interval' => 10,
