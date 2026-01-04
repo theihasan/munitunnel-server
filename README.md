@@ -113,7 +113,15 @@ Defaults live in `config/munitunnel.php`:
 - `ip_denylist` (comma-separated or JSON list)
 - `ip_enforce_scope` (`ws`, `http`, `both`, `none`)
 - `trust_proxy_headers` (use `X-Forwarded-For` / `X-Real-IP`)
+- `http_rate_limit_per_ip` (requests per window)
+- `http_rate_limit_per_subdomain` (requests per window)
+- `http_rate_window` (seconds)
+- `ws_register_rate_limit` (registrations per window per IP)
+- `ws_register_rate_window` (seconds)
+- `rate_limit_max_entries` (in-memory limiter entries)
 - `request_timeout` (seconds)
+- `max_response_bytes` (bytes)
+- `max_pending_body_bytes` (bytes)
 - `proxy_ping_interval` (seconds)
 - `proxy_stale_timeout` (seconds)
 
@@ -132,6 +140,13 @@ export MUNITUNNEL_IP_ALLOWLIST="203.0.113.10,203.0.113.0/24"
 export MUNITUNNEL_IP_DENYLIST="198.51.100.0/24"
 export MUNITUNNEL_IP_ENFORCE_SCOPE=ws
 export MUNITUNNEL_TRUST_PROXY_HEADERS=true
+
+# Rate limiting
+export MUNITUNNEL_HTTP_RATE_LIMIT_PER_IP=120
+export MUNITUNNEL_HTTP_RATE_LIMIT_PER_SUBDOMAIN=600
+export MUNITUNNEL_HTTP_RATE_WINDOW=60
+export MUNITUNNEL_WS_REGISTER_RATE_LIMIT=30
+export MUNITUNNEL_WS_REGISTER_RATE_WINDOW=60
 ```
 
 ## Protocol overview
