@@ -61,6 +61,8 @@ export DOMAIN=example.com
 ```bash
 cd /path/to/munitunnel/server
 export MUNITUNNEL_PUBLIC_URL_TEMPLATE="https://{subdomain}.example.com"
+export MUNITUNNEL_AUTH_MODE=per-subdomain
+export MUNITUNNEL_SUBDOMAIN_TOKENS='{"demo":"token-1"}'
 php application serve --host=127.0.0.1 --port=8080 --ws-port=8081
 ```
 
@@ -70,7 +72,8 @@ cd /path/to/munitunnel/client
 ./application connect \
   --url=wss://control.example.com \
   --proxy-url=wss://proxy.example.com \
-  --subdomain=demo
+  --subdomain=demo \
+  --token=token-1
 ```
 
 ## Firewall

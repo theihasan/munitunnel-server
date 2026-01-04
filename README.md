@@ -102,9 +102,24 @@ php application serve [--host=127.0.0.1] [--port=8080] [--ws-port=8081] [--timeo
 
 ## Configuration
 Defaults live in `config/munitunnel.php`:
+- `auth_mode` (`shared`, `per-subdomain`, `hybrid`, `none`)
+- `auth_token` (shared token)
+- `subdomain_tokens` (JSON map for per-subdomain mode)
+- `public_url_template` (string with `{subdomain}` placeholder)
 - `request_timeout` (seconds)
 - `proxy_ping_interval` (seconds)
 - `proxy_stale_timeout` (seconds)
+
+Auth examples:
+```bash
+# Shared token for all subdomains
+export MUNITUNNEL_AUTH_MODE=shared
+export MUNITUNNEL_AUTH_TOKEN=your-secret
+
+# Per-subdomain tokens
+export MUNITUNNEL_AUTH_MODE=per-subdomain
+export MUNITUNNEL_SUBDOMAIN_TOKENS='{"demo":"token-1","acme":"token-2"}'
+```
 
 ## Protocol overview
 The server exposes two WebSocket endpoints:
