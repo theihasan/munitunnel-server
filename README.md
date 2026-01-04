@@ -107,6 +107,12 @@ Defaults live in `config/munitunnel.php`:
 - `subdomain_tokens` (JSON map for per-subdomain mode)
 - `subdomain_takeover` (`token`, `deny`, `any`)
 - `public_url_template` (string with `{subdomain}` placeholder)
+- `max_control_connections` (0 = unlimited)
+- `max_proxy_connections` (0 = unlimited)
+- `ip_allowlist` (comma-separated or JSON list)
+- `ip_denylist` (comma-separated or JSON list)
+- `ip_enforce_scope` (`ws`, `http`, `both`, `none`)
+- `trust_proxy_headers` (use `X-Forwarded-For` / `X-Real-IP`)
 - `request_timeout` (seconds)
 - `proxy_ping_interval` (seconds)
 - `proxy_stale_timeout` (seconds)
@@ -120,6 +126,12 @@ export MUNITUNNEL_AUTH_TOKEN=your-secret
 # Per-subdomain tokens
 export MUNITUNNEL_AUTH_MODE=per-subdomain
 export MUNITUNNEL_SUBDOMAIN_TOKENS='{"demo":"token-1","acme":"token-2"}'
+
+# IP allow/deny (WS only by default)
+export MUNITUNNEL_IP_ALLOWLIST="203.0.113.10,203.0.113.0/24"
+export MUNITUNNEL_IP_DENYLIST="198.51.100.0/24"
+export MUNITUNNEL_IP_ENFORCE_SCOPE=ws
+export MUNITUNNEL_TRUST_PROXY_HEADERS=true
 ```
 
 ## Protocol overview

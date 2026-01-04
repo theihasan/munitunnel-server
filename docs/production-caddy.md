@@ -63,6 +63,7 @@ cd /path/to/munitunnel/server
 export MUNITUNNEL_PUBLIC_URL_TEMPLATE="https://{subdomain}.example.com"
 export MUNITUNNEL_AUTH_MODE=per-subdomain
 export MUNITUNNEL_SUBDOMAIN_TOKENS='{"demo":"token-1"}'
+export MUNITUNNEL_TRUST_PROXY_HEADERS=true
 php application serve --host=127.0.0.1 --port=8080 --ws-port=8081
 ```
 
