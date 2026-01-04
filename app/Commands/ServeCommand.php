@@ -12,7 +12,6 @@ use React\Http\HttpServer;
 use React\Http\Message\Response;
 use React\Promise\Deferred;
 use React\Socket\SocketServer;
-use Ramsey\Uuid\Uuid;
 
 class ServeCommand extends Command
 {
@@ -60,11 +59,19 @@ class ServeCommand extends Command
                 );
             }
 
-            if (!ControlWs::hasClient($subdomain)) {
+            if (!ControlWs::hasClient($subdomain) && !ProxyWs::hasProxy($subdomain)) {
                 return new Response(
                     404,
                     ['Content-Type' => 'text/plain; charset=utf-8'],
                     'Unknown subdomain.'
+                );
+            }
+
+            if (!ProxyWs::hasProxy($subdomain)) {
+                return new Response(
+                    503,
+                    ['Content-Type' => 'text/plain; charset=utf-8'],
+                    'Proxy not connected.'
                 );
             }
             $requestId = uniqid('req_', true);
@@ -92,15 +99,8 @@ class ServeCommand extends Command
                 }
 
                 unset(self::$pendingResponses[$requestId], self::$pendingRequests[$requestId], self::$pendingTimeouts[$requestId]);
-                ProxyWs::releaseProxy($requestId);
             });
-
-            ControlWs::notify($subdomain, [
-                'event' => 'createProxy',
-                'data' => [
-                    'requestId' => $requestId,
-                ]
-            ]);
+            ProxyWs::sendRequest($requestId);
 
             return $deferred->promise();
         });
