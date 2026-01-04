@@ -2,6 +2,7 @@
 
 namespace App\Commands;
 
+use App\Support\IpAccess;
 use App\Support\Subdomain;
 use App\WS\ControlWs;
 use App\WS\ProxyWs;
@@ -41,6 +42,17 @@ class ServeCommand extends Command
         $this->info("Starting server at http://{$host}:{$port}");
 
         $server = new HttpServer(function(ServerRequestInterface $request) use ($timeoutSeconds) {
+            if (IpAccess::shouldEnforceHttp()) {
+                $ip = IpAccess::extractFromRequest($request);
+                if (!IpAccess::allows($ip)) {
+                    return new Response(
+                        403,
+                        ['Content-Type' => 'text/plain; charset=utf-8'],
+                        'IP not allowed.'
+                    );
+                }
+            }
+
             $path = $request->getUri()->getPath();
             $query = $request->getUri()->getQuery();
             $method = $request->getMethod();
