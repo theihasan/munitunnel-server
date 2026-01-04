@@ -45,6 +45,12 @@ class ProxyWs implements MessageComponentInterface
 
             if (!is_string($requestId) || $requestId === '') return;
 
+            $timer = ServeCommand::$pendingTimeouts[$requestId] ?? null;
+            if ($timer) {
+                Loop::cancelTimer($timer);
+                unset(ServeCommand::$pendingTimeouts[$requestId]);
+            }
+
             $deferred = ServeCommand::$pendingResponses[$requestId] ?? null;
             if ($deferred) {
                 $deferred->resolve(new Response(
@@ -95,5 +101,19 @@ class ProxyWs implements MessageComponentInterface
                 'path' => $request['path'] ?? '/',
             ],
         ]));
+    }
+
+    public static function releaseProxy(string $requestId, bool $close = true): void
+    {
+        if (!isset(self::$proxies[$requestId])) {
+            return;
+        }
+
+        $proxy = self::$proxies[$requestId];
+        unset(self::$proxies[$requestId]);
+
+        if ($close) {
+            $proxy->close();
+        }
     }
 }
