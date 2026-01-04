@@ -5,6 +5,7 @@ namespace App\WS;
 use App\Commands\ServeCommand;
 use App\Support\Subdomain;
 use App\Support\SubdomainAuth;
+use App\Support\SubdomainOwnership;
 use Ratchet\ConnectionInterface;
 use Ratchet\MessageComponentInterface;
 use React\EventLoop\Loop;
@@ -23,12 +24,14 @@ class ProxyWs implements MessageComponentInterface
 
     public function onClose(ConnectionInterface $conn): void
     {
-        $subdomain = self::$connIndex[spl_object_id($conn)] ?? null;
+        $connId = spl_object_id($conn);
+        $subdomain = self::$connIndex[$connId] ?? null;
         if ($subdomain === null) {
             return;
         }
 
         self::releaseProxy($subdomain, false);
+        SubdomainOwnership::release($subdomain, 'proxy', $connId);
         echo "Proxy connection closed for subdomain: {$subdomain}\n";
     }
 
@@ -113,13 +116,26 @@ class ProxyWs implements MessageComponentInterface
             return;
         }
 
-        if (isset(self::$proxies[$subdomain]) && self::$proxies[$subdomain] !== $from) {
-            self::$proxies[$subdomain]->close();
-            self::releaseProxy($subdomain, false);
+        $connId = spl_object_id($from);
+        $claim = SubdomainOwnership::claim($subdomain, $token, 'proxy', $connId);
+        if (!($claim['allowed'] ?? false)) {
+            $from->send(json_encode([
+                'event' => 'error',
+                'data' => ['message' => $claim['reason'] ?? 'Subdomain already claimed'],
+            ]));
+            return;
+        }
+
+        $replaceId = $claim['replace'] ?? null;
+        if (is_int($replaceId) && isset(self::$proxies[$subdomain])) {
+            $existing = self::$proxies[$subdomain];
+            if ($existing !== $from && spl_object_id($existing) === $replaceId) {
+                $existing->close();
+            }
         }
 
         self::$proxies[$subdomain] = $from;
-        self::$connIndex[spl_object_id($from)] = $subdomain;
+        self::$connIndex[$connId] = $subdomain;
         self::$proxyMeta[$subdomain]['lastSeen'] = microtime(true);
 
         self::ensureHeartbeat($subdomain);

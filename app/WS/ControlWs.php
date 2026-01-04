@@ -4,12 +4,14 @@ namespace App\WS;
 
 use App\Support\Subdomain;
 use App\Support\SubdomainAuth;
+use App\Support\SubdomainOwnership;
 use Ratchet\ConnectionInterface;
 use Ratchet\MessageComponentInterface;
 
 class ControlWs implements MessageComponentInterface
 {
     private static array $clients = [];
+    private static array $connIndex = [];
 
     public function onOpen(ConnectionInterface $conn): void
     {
@@ -53,7 +55,26 @@ class ControlWs implements MessageComponentInterface
             return;
         }
 
+        $connId = spl_object_id($from);
+        $claim = SubdomainOwnership::claim($subdomain, $token, 'control', $connId);
+        if (!($claim['allowed'] ?? false)) {
+            $from->send(json_encode([
+                'event' => 'error',
+                'data' => ['message' => $claim['reason'] ?? 'Subdomain already claimed'],
+            ]));
+            return;
+        }
+
+        $replaceId = $claim['replace'] ?? null;
+        if (is_int($replaceId) && isset(self::$clients[$subdomain])) {
+            $existing = self::$clients[$subdomain];
+            if ($existing !== $from && spl_object_id($existing) === $replaceId) {
+                $existing->close();
+            }
+        }
+
         self::$clients[$subdomain] = $from;
+        self::$connIndex[$connId] = $subdomain;
 
         echo "Registered subdomain: {$subdomain}\n";
 
@@ -70,12 +91,15 @@ class ControlWs implements MessageComponentInterface
 
     public function onClose(ConnectionInterface $conn): void
     {
-        foreach (self::$clients as $subdomain => $client) {
-            if ($client === $conn) {
-                unset(self::$clients[$subdomain]);
-                echo "Connection closed for {$subdomain}\n";
-            }
+        $connId = spl_object_id($conn);
+        $subdomain = self::$connIndex[$connId] ?? null;
+        if ($subdomain === null) {
+            return;
         }
+
+        unset(self::$connIndex[$connId], self::$clients[$subdomain]);
+        SubdomainOwnership::release($subdomain, 'control', $connId);
+        echo "Connection closed for {$subdomain}\n";
     }
 
     public function onError(ConnectionInterface $conn, \Exception $e): void
