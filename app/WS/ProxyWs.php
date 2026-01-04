@@ -4,6 +4,7 @@ namespace App\WS;
 
 use App\Commands\ServeCommand;
 use App\Support\Subdomain;
+use App\Support\SubdomainAuth;
 use Ratchet\ConnectionInterface;
 use Ratchet\MessageComponentInterface;
 use React\EventLoop\Loop;
@@ -88,19 +89,6 @@ class ProxyWs implements MessageComponentInterface
             return;
         }
 
-        $tokenRequired = (string) config('munitunnel.auth_token', '');
-        if ($tokenRequired !== '') {
-            $token = (string) ($data['data']['token'] ?? '');
-            if (!hash_equals($tokenRequired, $token)) {
-                $from->send(json_encode([
-                    'event' => 'error',
-                    'data' => ['message' => 'Unauthorized'],
-                ]));
-                $from->close();
-                return;
-            }
-        }
-
         $subdomain = $data['data']['subdomain'] ?? null;
         if (!is_string($subdomain) || $subdomain === '') {
             return;
@@ -112,6 +100,16 @@ class ProxyWs implements MessageComponentInterface
                 'event' => 'error',
                 'data' => ['message' => 'Invalid subdomain'],
             ]));
+            return;
+        }
+
+        $token = (string) ($data['data']['token'] ?? '');
+        if (!SubdomainAuth::allows($subdomain, $token)) {
+            $from->send(json_encode([
+                'event' => 'error',
+                'data' => ['message' => 'Unauthorized'],
+            ]));
+            $from->close();
             return;
         }
 
