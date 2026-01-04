@@ -31,8 +31,28 @@ class ServeCommand extends Command
 
         $server = new HttpServer(function(ServerRequestInterface $request) {
             $path = $request->getUri()->getPath();
-            $host = $request->getHeaderLine('Host');
-            $subdomain = explode('.', $host)[0];
+            $host = $request->getUri()->getHost();
+            if ($host === '') {
+                $host = $request->getHeaderLine('Host');
+            }
+
+            $subdomain = $host !== '' ? explode('.', $host)[0] : '';
+
+            if ($subdomain === '') {
+                return new Response(
+                    400,
+                    ['Content-Type' => 'text/plain; charset=utf-8'],
+                    'Missing subdomain.'
+                );
+            }
+
+            if (!ControlWs::hasClient($subdomain)) {
+                return new Response(
+                    404,
+                    ['Content-Type' => 'text/plain; charset=utf-8'],
+                    'Unknown subdomain.'
+                );
+            }
             $requestId = uniqid('req_', true);
 
             $deferred = new Deferred();
@@ -43,14 +63,12 @@ class ServeCommand extends Command
                 'path' => $path,
             ];
 
-            if ($subdomain) {
-                ControlWs::notify($subdomain, [
-                    'event' => 'createProxy',
-                    'data' => [
-                        'requestId' => $requestId,
-                    ]
-                ]);
-            }
+            ControlWs::notify($subdomain, [
+                'event' => 'createProxy',
+                'data' => [
+                    'requestId' => $requestId,
+                ]
+            ]);
 
             return $deferred->promise();
         });

@@ -68,4 +68,9 @@ class ControlWs implements MessageComponentInterface
 
         self::$clients[$subdomain]->send(json_encode($payload));
     }
+
+    public static function hasClient(string $subdomain): bool
+    {
+        return isset(self::$clients[$subdomain]);
+    }
 }
