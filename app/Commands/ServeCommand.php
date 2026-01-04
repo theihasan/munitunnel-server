@@ -2,6 +2,7 @@
 
 namespace App\Commands;
 
+use App\Support\Subdomain;
 use App\WS\ControlWs;
 use App\WS\ProxyWs;
 use Illuminate\Console\Command;
@@ -18,6 +19,7 @@ class ServeCommand extends Command
     public static array $pendingRequests = [];
     public static array $pendingResponses = [];
     public static array $pendingTimeouts = [];
+    public static array $pendingBySubdomain = [];
     protected $signature = 'serve {--host=127.0.0.1} {--port=8080} {--ws-port=8081} {--timeout=}';
     protected $description = 'Start the local ReactPHP HTTP server';
 
@@ -49,13 +51,21 @@ class ServeCommand extends Command
                 $host = $request->getHeaderLine('Host');
             }
 
-            $subdomain = $host !== '' ? explode('.', $host)[0] : '';
+            $subdomain = $host !== '' ? Subdomain::fromHost($host) : '';
 
             if ($subdomain === '') {
                 return new Response(
                     400,
                     ['Content-Type' => 'text/plain; charset=utf-8'],
                     'Missing subdomain.'
+                );
+            }
+
+            if (!Subdomain::isValid($subdomain)) {
+                return new Response(
+                    400,
+                    ['Content-Type' => 'text/plain; charset=utf-8'],
+                    'Invalid subdomain.'
                 );
             }
 
@@ -74,6 +84,54 @@ class ServeCommand extends Command
                     'Proxy not connected.'
                 );
             }
+
+            $maxPending = (int) config('munitunnel.max_pending_requests', 0);
+            if ($maxPending > 0 && count(self::$pendingRequests) >= $maxPending) {
+                return new Response(
+                    429,
+                    ['Content-Type' => 'text/plain; charset=utf-8'],
+                    'Too many pending requests.'
+                );
+            }
+
+            $maxPendingSubdomain = (int) config('munitunnel.max_pending_per_subdomain', 0);
+            $pendingForSubdomain = self::$pendingBySubdomain[$subdomain] ?? 0;
+            if ($maxPendingSubdomain > 0 && $pendingForSubdomain >= $maxPendingSubdomain) {
+                return new Response(
+                    429,
+                    ['Content-Type' => 'text/plain; charset=utf-8'],
+                    'Too many pending requests for subdomain.'
+                );
+            }
+
+            $maxBodyBytes = (int) config('munitunnel.max_body_bytes', 0);
+            if ($maxBodyBytes > 0 && strlen($body) > $maxBodyBytes) {
+                return new Response(
+                    413,
+                    ['Content-Type' => 'text/plain; charset=utf-8'],
+                    'Request body too large.'
+                );
+            }
+
+            $maxHeaderBytes = (int) config('munitunnel.max_header_bytes', 0);
+            if ($maxHeaderBytes > 0) {
+                $headerBytes = 0;
+                foreach ($headers as $name => $values) {
+                    $headerBytes += strlen((string) $name);
+                    foreach ($values as $value) {
+                        $headerBytes += strlen((string) $value);
+                    }
+                }
+
+                if ($headerBytes > $maxHeaderBytes) {
+                    return new Response(
+                        431,
+                        ['Content-Type' => 'text/plain; charset=utf-8'],
+                        'Request headers too large.'
+                    );
+                }
+            }
+
             $requestId = uniqid('req_', true);
 
             $deferred = new Deferred();
@@ -87,6 +145,7 @@ class ServeCommand extends Command
                 'headers' => $headers,
                 'body' => $body,
             ];
+            self::$pendingBySubdomain[$subdomain] = $pendingForSubdomain + 1;
 
             self::$pendingTimeouts[$requestId] = Loop::addTimer($timeoutSeconds, function () use ($requestId) {
                 $deferred = self::$pendingResponses[$requestId] ?? null;
@@ -98,6 +157,7 @@ class ServeCommand extends Command
                     ));
                 }
 
+                self::releasePending($requestId);
                 unset(self::$pendingResponses[$requestId], self::$pendingRequests[$requestId], self::$pendingTimeouts[$requestId]);
             });
             ProxyWs::sendRequest($requestId);
@@ -133,5 +193,27 @@ class ServeCommand extends Command
 
         Loop::run();
         return 0;
+    }
+
+    public static function releasePending(string $requestId): void
+    {
+        $request = self::$pendingRequests[$requestId] ?? null;
+        if (!is_array($request)) {
+            return;
+        }
+
+        $subdomain = (string) ($request['subdomain'] ?? '');
+        if ($subdomain === '') {
+            return;
+        }
+
+        if (!isset(self::$pendingBySubdomain[$subdomain])) {
+            return;
+        }
+
+        self::$pendingBySubdomain[$subdomain]--;
+        if (self::$pendingBySubdomain[$subdomain] <= 0) {
+            unset(self::$pendingBySubdomain[$subdomain]);
+        }
     }
 }
