@@ -1,15 +1,38 @@
 # MuniTunnel Server
 
 Lightweight tunnel server built on Laravel Zero + ReactPHP. It accepts HTTP
-requests, routes them by subdomain, and forwards each request to a connected
-client over WebSockets. The client replies over a proxy socket and the server
-returns the response to the original HTTP caller.
+requests, routes them by subdomain, and forwards each request to a persistent
+proxy WebSocket connection. The client replies on that same socket and the
+server returns the response to the original HTTP caller.
 
 ## What it does
 - Listens for HTTP requests (default `http://127.0.0.1:8080`).
 - Uses the first label of the `Host` header as the subdomain key.
-- Notifies a registered control client to create a proxy for the request.
-- Relays the request path to a proxy socket and waits for a response.
+- Requires a proxy connection registered for the subdomain.
+- Relays the request over that proxy socket and waits for a response.
+
+## How it works
+- Client connects to the control socket and registers a subdomain.
+- Client opens a persistent proxy socket for that subdomain.
+- HTTP requests are forwarded over the proxy socket with method, headers, query, and body.
+- Client replies with an `httpResponse`; the server returns it to the caller.
+- Server pings the proxy connection and drops it if it goes stale.
+
+## Architecture
+```
+HTTP client
+  |
+  |  http://server:8080  (Host: demo.example.com)
+  v
+MuniTunnel Server
+  |  control WS :8081  (register subdomain)
+  |<----------------------------------> Client
+  |  proxy   WS :8082  (httpRequest/httpResponse, ping/pong)
+  |<----------------------------------> Client
+                                     |
+                                     v
+                             Local service (optional)
+```
 
 ## Quick start
 ```bash
@@ -22,15 +45,68 @@ Defaults:
 - Control WS: `ws://{host}:{ws-port}`
 - Proxy WS: `ws://{host}:{ws-port+1}`
 
+## Hosting and running
+1. Install PHP 8.2+ and Composer.
+2. Clone the repo and enter the server directory:
+   ```bash
+   git clone <repo-url>
+   cd munitunnel/server
+   ```
+3. Install dependencies:
+   ```bash
+   composer install
+   ```
+4. Run the server (bind to all interfaces if hosting):
+   ```bash
+   php application serve --host=0.0.0.0 --port=8080 --ws-port=8081
+   ```
+5. Open firewall ports:
+   - `8080` (HTTP)
+   - `8081` (control WS)
+   - `8082` (proxy WS)
+6. Point a wildcard DNS record to the host (for example `*.example.com`).
+7. Clients connect to the control socket and register a subdomain; HTTP traffic
+   arrives at `http://<subdomain>.example.com:8080`.
+8. Update `app/WS/ControlWs.php` if you want the server to announce your real
+   public URL (it currently returns `*.localtest.me`).
+
+Local dev shortcut:
+- `localtest.me` resolves to `127.0.0.1` automatically, so you can use
+  `http://demo.localtest.me:8080` without extra DNS setup.
+
+## Full setup (server + client)
+1. Start the server:
+   ```bash
+   cd munitunnel/server
+   composer install
+   php application serve --host=0.0.0.0 --port=8080 --ws-port=8081
+   ```
+2. Start the client (from a second terminal):
+   ```bash
+   cd munitunnel/client
+   composer install
+   ./application connect --url=ws://127.0.0.1:8081 --subdomain=demo --proxy-url=ws://127.0.0.1:8082
+   ```
+3. Send a request:
+   ```bash
+   curl -H "Host: demo.localtest.me" http://127.0.0.1:8080/
+   ```
+
 ## Command
 ```bash
-php application serve [--host=127.0.0.1] [--port=8080] [--ws-port=8081]
+php application serve [--host=127.0.0.1] [--port=8080] [--ws-port=8081] [--timeout=15]
 ```
+
+## Configuration
+Defaults live in `config/munitunnel.php`:
+- `request_timeout` (seconds)
+- `proxy_ping_interval` (seconds)
+- `proxy_stale_timeout` (seconds)
 
 ## Protocol overview
 The server exposes two WebSocket endpoints:
 - **Control channel** (`ws-port`): long-lived client connection.
-- **Proxy channel** (`ws-port+1`): per-request connection.
+- **Proxy channel** (`ws-port+1`): persistent proxy connection.
 
 ### Control channel events
 Client registers a subdomain:
@@ -43,20 +119,15 @@ Server replies:
 {"event":"registered","data":{"publicUrl":"http://demo.localtest.me:8080"}}
 ```
 
-When an HTTP request arrives for `demo.*`, the server sends:
-```json
-{"event":"createProxy","data":{"requestId":"req_..."}}
-```
-
 ### Proxy channel events
-Client opens a new proxy socket and registers it:
+Client opens a persistent proxy socket and registers it:
 ```json
-{"event":"registerProxy","data":{"requestId":"req_..."}}
+{"event":"registerProxy","data":{"subdomain":"demo"}}
 ```
 
 Server sends the request:
 ```json
-{"event":"httpRequest","data":{"requestId":"req_...","path":"/"}} 
+{"event":"httpRequest","data":{"requestId":"req_...","method":"GET","path":"/","query":"","headers":{},"body":""}}
 ```
 
 Client responds:
@@ -64,23 +135,32 @@ Client responds:
 {"event":"httpResponse","data":{"requestId":"req_...","status":200,"body":"OK"}}
 ```
 
+Server heartbeat:
+```json
+{"event":"ping","data":{"ts":1690000000}}
+```
+
+Client replies:
+```json
+{"event":"pong","data":{"ts":1690000000}}
+```
+
 ## Request lifecycle
 1. HTTP request arrives with `Host: <subdomain>.*`.
-2. Server notifies the registered control client with `createProxy`.
-3. Client opens a proxy WebSocket and registers with the `requestId`.
-4. Server sends `httpRequest` (currently only the path).
-5. Client replies with `httpResponse`.
-6. Server resolves the HTTP request with the provided status/body.
+2. Server checks that a proxy WebSocket is registered for the subdomain.
+3. Server sends `httpRequest` over the persistent proxy connection.
+4. Client replies with `httpResponse`.
+5. Server resolves the HTTP request with the provided status/body.
 
 ## Notes and limitations
-- Only the URL path is forwarded (no method, headers, query, or body).
+- Request forwarding includes method, query, headers, and body (no streaming).
 - Responses are returned as `text/plain; charset=utf-8`.
-- No auth, TLS, or persistence; intended for local/dev use.
+- No auth or TLS; intended for local/dev use.
 
 ## Code map
 - `app/Commands/ServeCommand.php`: HTTP server and socket wiring.
 - `app/WS/ControlWs.php`: control channel, subdomain registry.
-- `app/WS/ProxyWs.php`: per-request proxy handling.
+- `app/WS/ProxyWs.php`: persistent proxy channel and heartbeat.
 
 ## Build (optional)
 This project includes `box.json` for building a PHAR with Box if needed.
